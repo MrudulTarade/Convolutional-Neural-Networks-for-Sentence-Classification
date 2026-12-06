@@ -1,4 +1,4 @@
-#  
+#  Sentiment Predictor using Convolutional Neural Networks for Movie and Customer reviews
 
 **Deep Learning · M.Sc. Applied Data Science and AI · SRH University Munich · Winter semester 2026/27**
 **Author(s):** Ashok Rai & Mrudul Tarade · **Repository:** (https://github.com/MrudulTarade/Convolutional-Neural-Networks-for-Sentence-Classification) · **Date:** 22-10-2026
@@ -7,14 +7,14 @@
 
 ## Abstract
 
-[Four or five sentences: the task, the paper, the data, your reproduced result next to the published one, your improvement and its measured effect (mean ± spread).]
+We reproduce Kim's (2014) CNN sentence classification experiments on Movie Review (MR) and Customer Review (CR) datasets. On MR, NBSVM achieved 78.4 ± 1.1% accuracy and CNN-non-static achieved 75.7 ± 1.0%, compared with 79.4% and 81.5% in the paper. Combining CNN and NBSVM produced 79.7 ± 0.5% accuracy across three runs; the tuned ensemble reached 79.9 ± 0.5%, without a statistically significant tuning gain. On CR, transfer learning from MR improved CNN-rand accuracy from 79.1 ± 1.9% to 80.5 ± 1.7%.
 
 ## 1 · The paper and the task (research understanding, part of 15 %)
 
 - **Paper:** Yoon Kim, Convolutional Neural Networks for Sentence Classification, EMNLP, 2014, doi.org/10.3115/v1/D14-1181
-- **Task:** Movie reviews with one sentence per review goes in and Classification involving detecting positive/negative reviews comes out,Customer reviews of various products (cameras, MP3s etc.) goes in and prediction of positive/negative reviews comes out.
+- **Task:** Classify single-sentence movie reviews as positive or negative. Customer reviews of various products (cameras, MP3s etc.) goes in and prediction of positive/negative reviews comes out.
 - **Their method in your own words:** Represent words with trainable embeddings, apply convolution filters of widths 3, 4 and 5, then max-pool the strongest features.
-- **Their main result:** 
+- **Their main result:**
 
 | Model | Movie Review (MR) | Customer Review (CR) |
 |---|---|---|
@@ -23,7 +23,7 @@
 | CNN-non-static (word2vec, fine-tuned) | 81.5 % | 84.3 % |
 | NBSVM (Wang and Manning 2012), not a network | 79.4 % | 81.8 % |
 
-## 2 · The data (start this week)
+## 2 · The data
 
 | Dataset | Movie Review (MR) | Customer Review (CR) |
 |---|---|---|
@@ -31,9 +31,9 @@
 | Licence | Apache 2.0 | Unknown (From Research Paper: https://www.cs.uic.edu/~liub/FBS/opinion-mining-final-WSDM.pdf) |
 | Size | 10,662 samples, avg_len = 114 char/s | 3,770 samples, avg_len = 19 - 20 words |
 | Classes or targets | [1 0], [5331 5331] (balanced) | [1 0], [2405 1365] (unbalanced) |
-| Splits | 10 folds CV; 10 folds CV, because other splits give less accurate results. | Stratified 10-fold CV (seed 42), as in the paper (CR has no official split); HF train/test merged; 10 % of each training part = dev set for early stopping. Same folds for all models. |
-| Preprocessing | Already cleaned data | Kim's `clean_str` tokenizer (lowercase, split clitics/punctuation); vocab from training folds only (unseen → `UNK`); zero-padding; no stop-word removal (keeps "not"/"no"). |
-| Leakage checks | No duplicates, balanced | 5 exact duplicates removed (3,770 → 3,765; 2,400 pos / 1,365 neg), 0 conflicting labels; all vectorisers/vocab fitted inside training folds; imbalanced → majority floor 63.75 %, macro-F1 also reported. |
+| Splits | Stratified 10-fold CV; original Parquet splits combined. | Stratified 10-fold CV (seed 42), as in the paper (CR has no official split); HF train/test merged; 10 % of each training part = dev set for early stopping. Same folds for all models. |
+| Preprocessing | Pre-cleaned text; fold-specific tokenization, padding and Word2Vec lookup for CNNs. | Kim's `clean_str` tokenizer (lowercase, split clitics/punctuation); vocab from training folds only (unseen → `UNK`); zero-padding; no stop-word removal (keeps "not"/"no"). |
+| Leakage checks | No duplicates reported; balanced classes (50% majority floor); fold-specific vocabulary. | 5 exact duplicates removed (3,770 → 3,765; 2,400 pos / 1,365 neg), 0 conflicting labels; all vectorisers/vocab fitted inside training folds; imbalanced → majority floor 63.75 %, macro-F1 also reported. |
 | Shared with Biomedical Image Analysis? | NO | NO |
 
 EXAMPLE · NEGATIVE · Movie Review
@@ -50,31 +50,29 @@ EXAMPLE · POSITIVE · Customer Review
 
 ## 3 · Reproducing the baseline (part of 15 %, and 25 % implementation)
 
-**The recipe:** read the paper (or its code) like a recipe. One row per ingredient; leave nothing empty: if the paper does not say it, write "not stated" and what you chose.
+**Reproduction settings:**
 
 | | The paper says | Where (page, table, code) | What we use (MR) | What we use (CR) |
 |---|---|---|---|---|
 | Data: version, split | 1.0.0, 10 fold CV | page 1748 | 1.0.0, 10 fold CV | SetFit/CR (Hu & Liu 2004), 3,765 sentences; stratified 10-fold CV + 10 % dev |
-| Model: layers, sizes, pretrained? |One convolutional layer; filter widths 3, 4, 5; 100 feature maps per width; 300-dimensional pretrained word2vec embeddings; max-over-time pooling; fully connected softmax output; ReLU activation. | page 1748/49 | NBSVM + CNN(pre-trained embeddings) + Confidence Level | Kim's CNN: filter widths 3, 4, 5 (100 each), ReLU, max-pooling, dropout 0.5, softmax. Three embedding versions: random (CNN-rand), word2vec frozen (CNN-static), word2vec fine-tuned (CNN-non-static). Baselines: TF-IDF + LogReg, NBSVM |
-| Training: optimiser, learning rate, schedule |Adadelta; explicit learning rate and external schedule not reported; early stopping on development data.| Not Specified | Training NBSVM as it is and training CNN-static, then get an ensembled result which gives us a confidence level of the classification| Adadelta (lr 1.0, ρ 0.95, ε 1e-6, from Kim's code); no schedule; max-norm 3; early stopping = best dev epoch |
-| Training: epochs, batch size | 25 (from Kim's code), 50 | Kim's code | 25 (from Kim's code), 50 | 25 (from Kim's code), 50 |
-| Augmentation and preprocessing |Tokenization, Padding, Embedding | page 1748/49 | Tokenization, Embedding using Word2Vec | No augmentation; `clean_str` tokenization, padding (+4 each side), random embeddings |
-| Metric, and how it was averaged | Accuracy (%); 10-fold cross-validation for datasets without standard train/test splits. Exact fold aggregation and macro/micro averaging are not specified.| | Validation accuracy of NBSVM + Validation accuracy of CNN-Static (Both averaged over 10 folds) + A threshold (confidence) | Accuracy (%) mean ± SD over 10 test folds (+ macro-F1); 1 seed per fold |
+| Model: layers, sizes, pretrained? |One convolutional layer; filter widths 3, 4, 5; 100 feature maps per width; 300-dimensional pretrained word2vec embeddings; max-over-time pooling; fully connected softmax output; ReLU activation. | page 1748/49 | CNN-rand, CNN-static, CNN-non-static; NBSVM and TF-IDF + LogReg baselines. CNN–NBSVM ensemble. | Kim's CNN: filter widths 3, 4, 5 (100 each), ReLU, max-pooling, dropout 0.5, softmax. Three embedding versions: random (CNN-rand), word2vec frozen (CNN-static), word2vec fine-tuned (CNN-non-static). Baselines: TF-IDF + LogReg, NBSVM |
+| Training: optimiser, learning rate, schedule |Adadelta; explicit learning rate and external schedule not reported; early stopping on development data.| Not Specified | Adadelta (lr 1.0); fixed epochs; ensemble uses CNN-non-static and NBSVM with calibration.| Adadelta (lr 1.0, ρ 0.95, ε 1e-6, from Kim's code); no schedule; max-norm 3; early stopping = best dev epoch |
+| Training: epochs, batch size | 25 (from Kim's code), 50 | Kim's code | 25 baseline epochs, batch size 50 | 25 (from Kim's code), 50 |
+| Augmentation and preprocessing |Tokenization, Padding, Embedding | page 1748/49 | Tokenization, padding, random or Word2Vec embeddings; no augmentation reported. | No augmentation; `clean_str` tokenization, padding (+4 each side), random embeddings |
+| Metric, and how it was averaged | Accuracy (%); 10-fold cross-validation for datasets without standard train/test splits. Exact fold aggregation and macro/micro averaging are not specified.| | Mean held-out fold accuracy ± SD; ensemble threshold selected using calibration macro-F1. | Accuracy (%) mean ± SD over 10 test folds (+ macro-F1); 1 seed per fold |
 
-- **Setup:** [framework and versions; anything not in the table]
+- **Setup:**
   - **CR:** Python 3.11, PyTorch 2.15, scikit-learn 1.9.1, Hugging Face datasets 5.1.0, gensim 4.4.0. Apple MPS; the word2vec runs on a Colab T4 GPU.
-- **What the paper did not say,** and what you chose instead: [list, from the "not stated" rows]
+- **What the paper did not say, and what we chose instead:**
   - **CR:** Number of epochs (we use 25), Adadelta settings (from Kim's code), dev-set size (10 %), fold seed (42), how folds are averaged (mean ± sample SD), which sentences build the vocabulary (training part only), number of seeds (we use 3).
 
-  **MR**
-  ### Experimental Setup and Implementation Details
+**(MR · Mrudul)**
 
-The Movie Review (MR) dataset consists of 10,662 movie reviews, comprising 5,331 positive and 5,331 negative samples. The experiments use Python 3.11, scikit-learn 1.9.1, Hugging Face datasets 5.1.0 and Gensim 4.4.0. Model training is conducted using the specified deep learning environment, with Apple MPS for local computation and Google Colab T4 GPU for Word2Vec training.
+### Experimental Setup and Implementation Details
 
-The CNN experiments follow the architecture proposed by Kim (2014), using three convolutional filter widths (3, 4 and 5), 100 feature maps per filter, 300-dimensional word embeddings, ReLU activation, max-over-time pooling, dropout of 0.5 and a max-norm constraint of 3.
+The CNN baselines use TensorFlow/Keras with 300-dimensional embeddings, parallel convolution widths 3, 4 and 5, 100 filters per width, ReLU, masked max pooling, dropout 0.5 and a max-norm constraint of 3. The output uses sigmoid activation and binary cross-entropy. CNN-rand learns random embeddings; CNN-static freezes Word2Vec embeddings; CNN-non-static fine-tunes them.
 
-To ensure reproducibility, experimental decisions not explicitly specified in the paper were fixed as follows: 25 training epochs, Adadelta optimizer settings based on Kim's original implementation, a development set comprising 10% of the outer training fold, and a fold-assignment random seed of 42. Vocabulary construction is restricted to the training portion of each fold to prevent data leakage. Model performance is evaluated using stratified 10-fold cross-validation and repeated across three random seeds. Results are reported as mean performance ± sample standard deviation.
-
+The documented baseline CV implementation uses 25 fixed epochs, batch size 50 and Adadelta (learning rate 1.0, rho 0.95, epsilon 1e-6). Tokenizers are fitted on training folds only, with a vocabulary limit of 30,000 and sequence length derived from training data. The ensemble separately reserves 15% of each outer training fold for calibration and threshold selection. Hyperparameter screening uses seed 42; only the base and selected ensemble configurations are repeated across three seeds.
 
 | | Paper | Ours (mean ± spread, n seeds) |
 |---|---|---|
@@ -87,17 +85,12 @@ To ensure reproducibility, experimental decisions not explicitly specified in th
 | MR · CNN-static accuracy | 81 % | 74 ± 1.6 % (10 folds) |
 | MR · CNN-NonStatic accuracy | 81.5 % | 75.7 ± 1.0 % (10 folds) |
 | MR · NBSVM accuracy | 79.4 % | 78.4 ± 1.1 % (10 folds) |
-[Why the numbers differ, if they do: data version, preprocessing, compute, missing details. A difference that you explain is a result, too.]
 
 **(CR):** CNN-rand (−0.7 pp), NBSVM (−1.6) and CNN-non-static (−1.1) are within one SD of the paper; CNN-static (−1.9, SD 1.5) is just outside. Likely causes: our vocabulary comes from the training folds only, we have 10 fewer sentences, our random folds differ, our NBSVM is simplified, and the hardware differs. word2vec clearly helps: +3.6 pp (static) and +4.1 pp (non-static) over CNN-rand, better on 9 and 10 of the 10 folds (p ≤ 0.004, results/cr_word2vec_paired.csv). The mid-course slides showed CNN-rand at 79.3 %: that was an earlier single-seed run, and Apple MPS is not fully deterministic.
 
-**(MR):** The CNN-rand model achieved an accuracy of 74.8%, which is relatively close to the 76.1% reported by Kim (2014). However, CNN-static and CNN-non-static achieved 74.0% and 75.7%, respectively, compared with the published results of 81.0% and 81.5%. Unlike the original paper, pretrained embeddings did not produce a substantial improvement over randomly initialized embeddings in our experiments. CNN-non-static performed better than CNN-static, suggesting that fine-tuning pretrained embeddings helps adapt word representations to the sentiment classification task. The difference from the published results may be associated with differences in preprocessing, embedding coverage, implementation and training configuration.
+**(MR):** CNN-rand was 1.3 percentage points below Kim's result, CNN-static 7.0 points below and CNN-non-static 5.8 points below. Fine-tuning improved accuracy by 1.7 points over frozen embeddings, but NBSVM remained the strongest individual model. Differences in Word2Vec coverage, tokenization, masked pooling and fixed-epoch training may explain the gap; their individual effects were not measured.
 
 ## 4 · Your improvement (20 %)
-
-- **Idea:** [what you change]
-- **Why it should help:** [the reasoning: a weakness of the baseline you observed, a method from the course or from another paper]
-- **Expected effect:** [what you expect to see, and on which metric]
 
 **(CR · Ashok)**
  
@@ -106,19 +99,19 @@ To ensure reproducibility, experimental decisions not explicitly specified in th
 - **Expected effect:** higher accuracy and macro-F1 than CNN-rand on the same folds.
 - **Second change (from feedback):** class balancing on the training folds only — a class-weighted cross-entropy loss (weights n/(2·n_c)) and, separately, random oversampling of the minority (negative) class. Expected: macro-F1 and negative recall up, accuracy roughly flat.
 
-
 **(MR · Movie Review)**
 
-- **Idea:** combine a pretrained Kim CNN (using Google News Word2Vec embeddings) with NBSVM on the same MR 10-fold cross-validation folds. Train both models independently, calibrate their predicted probabilities, and combine them using soft voting (initially 50/50). The CNN uses pretrained word representations to learn local sentiment patterns, while NBSVM captures strong word-level sentiment associations.
-- **Why it should help:** MR contains 10,662 reviews and is balanced (5,331 positive and 5,331 negative). Our reported NBSVM accuracy is 78.46%, compared with 76.36% for TF-IDF + Logistic Regression. The CNN results have varied across experiments: CNN-rand previously achieved 51.04%, while a later comparison reported 74.8% for CNN-rand, 74.0% for CNN-static, and 75.7% for CNN-non-static. This suggests that pretrained embeddings alone have not consistently delivered the expected improvement. However, NBSVM and CNN learn sentiment differently, so their prediction errors may be complementary.
-- **Expected effect:** higher accuracy and macro-F1 than NBSVM alone (78.46%), provided the CNN contributes useful, complementary predictions. **Confidence: medium-low** — the idea is technically sound, but improvement depends on error complementarity, embedding coverage, and probability calibration. We need to verify these before expecting an ensemble gain.
-
+- **Idea:** Combine CNN-non-static and NBSVM using equal-weight soft voting. Calibrate both models on a separate calibration subset and select the classification threshold using macro-F1.
+- **Why it should help:** NBSVM achieved 78.46% accuracy, outperforming TF-IDF + Logistic Regression (76.36%) and all three CNN variants. The CNN learns local phrase patterns, while NBSVM uses sentiment-weighted word features. Combining them may correct errors made by either model alone.
+- **Expected effect:** Improve accuracy over NBSVM and examine prediction confidence. Complementary errors and improved macro-F1 remain hypotheses to test.
 
 ## 5 · Experiments (part of 20 % and 15 %)
 
-- **Design:** One-factor-at-a-time hyperparameter screening using fixed 10-fold CV (seed 42), followed by confirmation of the selected best configuration across three random seeds (21, 42, 100), keeping the evaluation protocol and training conditions consistent.
+**(MR · Mrudul)**
 
-| Setting | Accuracy mean | ± std | seeds | values tried | for best value |
+- **Design:** Change one CNN parameter at a time using the same 10 folds (seed 42). Combine the best values and compare the base and selected configurations using seeds 21, 42 and 100. The first table reports the best observed setting or seed; the second reports variation across the three seed-level means.
+
+| Setting | Best mean accuracy | Fold SD | Seeds tested | Values tried | Best value / seed |
 |---|---|---|---|---|---|
 | CNN + NBSVM | 79.9% | 1.2% | 21, 42, 100 | - | **21** |
 | dropout | 79.2% | 1.2% | 42 | 0.3, 0.5, 0.7 | **0.3** | 
@@ -132,9 +125,7 @@ To ensure reproducibility, experimental decisions not explicitly specified in th
 | CNN + NBSVM (base configuration) | 79.7 ± 0.5 |
 | CNN + NBSVM (best configuration) | 79.9 ± 0.5 |
 
-CNN + NBSVM (best configuration) is 0.2 points ± 0.2 better than CNN + NBSVM (base configuration) (3 runs with the same seeds; paired t-test p = 0.2801, not significant; Wilcoxon p = 0.5000).
-
-
+The selected configuration improved mean accuracy by 0.2 percentage points (paired difference: 0.2 ± 0.2 pp). Neither the paired t-test (p = 0.2801) nor Wilcoxon test (p = 0.5000) showed a significant tuning gain. The 80.3% result is the best individual seed, not the three-seed mean. Each seed changes both fold assignments and model randomness; the screening results use only seed 42.
 
 **(CR · Ashok)**
  
@@ -158,13 +149,22 @@ CNN + NBSVM (best configuration) is 0.2 points ± 0.2 better than CNN + NBSVM (b
 
 ## 6 · Evaluation and error analysis (15 %)
 
-**MR . Mrudul**
-1. Summary
-The experiment investigated whether combining NBSVM and a pretrained CNN through equal-weight soft voting, with probability calibration and validation-based threshold selection, could improve sentiment classification over the NBSVM baseline of 78.46% accuracy. The prediction analysis covered 10,662 reviews, of which 7,393 (69.34%) were confidently correct, 1,272 (11.93%) confidently incorrect, 970 (9.10%) uncertain, and 1,027 (9.63%) fell into the intermediate-confidence category.
-2. Evaluation Analysis 
-The evaluation considered accuracy and macro-F1 for classification performance, alongside prediction confidence and correctness to examine how reliably the ensemble makes decisions. Among the 8,665 predictions with confidence of at least 0.60, 85.32% were correct and 14.68% were incorrect; however, the available results do not establish whether the ensemble improved upon NBSVM's 78.46% accuracy or achieved a higher macro-F1.
-3. Error Analysis and Limitations
-The main weakness is that 1,272 predictions were incorrect despite confidence of at least 0.60, suggesting that the ensemble sometimes makes strongly favoured but incorrect decisions, while the 970 uncertain predictions indicate difficulty distinguishing reviews near the decision boundary. The analysis is limited by the absence of a reported ensemble-versus-individual-model comparison, class-wise error breakdown, CNN–NBSVM disagreement analysis, and ensemble calibration measurements such as Brier score and ECE; therefore, complementary model behaviour and the reliability of the confidence scores remain unverified.
+**(MR · Mrudul)**
+
+1. **Summary:** The selected ensemble achieved 79.9 ± 0.5% accuracy across three seeds, compared with 79.7 ± 0.5% for the base ensemble and approximately 78.4% for NBSVM alone. The comparison with NBSVM is descriptive, not a paired significance test.
+
+2. **Evaluation analysis:** Confidence analysis covered 10,662 reviews.
+
+   | Prediction category | Count | Share |
+   |---|---:|---:|
+   | Confident and correct | 7,393 | 69.34% |
+   | Confident and incorrect | 1,272 | 11.93% |
+   | Uncertain | 970 | 9.10% |
+   | Intermediate confidence | 1,027 | 9.63% |
+
+   Of the 8,665 predictions with confidence of at least 0.60, 85.32% were correct. The uncertainty band was defined by positive-class probabilities between 0.45 and 0.55.
+
+3. **Error analysis and limitations:** 14.68% of predictions in the confident group were incorrect. A class-wise error breakdown, model disagreement analysis and calibration metrics (Brier score or ECE) are not reported, so the causes of these errors and reliability of the probabilities remain unverified. Macro-F1 results are not available in the report. The three-seed comparison provides limited evidence, and tuning on CV results can introduce selection bias.
 
 **(CR · Ashok)**
 - **Metrics:** accuracy, macro-F1 and negative recall. CR is 64 % positive, so accuracy alone rewards always saying "positive" (63.8 %).
@@ -174,26 +174,20 @@ The main weakness is that 1,272 predictions were incorrect despite confidence of
 
 ## 7 · Conclusion
 
-[What you reproduced, what you improved, what you would try next.]
-**(MR · Mrudul):** We reproduced the NBSVM-based sentiment classification approach and developed a hybrid CNN–NBSVM ensemble using pretrained Word2Vec embeddings, probability calibration, and validation-based threshold selection. We extended the evaluation beyond accuracy and macro-F1 by analysing prediction confidence, identifying 69.34% confidently correct predictions and 11.93% confidently incorrect predictions. Next, we would investigate model disagreement, embedding coverage, and probability calibration, while comparing the ensemble directly against NBSVM to establish whether combining the models delivers a measurable performance improvement.
+**(MR · Mrudul):** NBSVM was the strongest individual baseline at approximately 78.4%. The CNN–NBSVM ensemble reached 79.7 ± 0.5%, increasing to 79.9 ± 0.5% after hyperparameter tuning. The observed improvement over NBSVM is descriptive; the 0.2 percentage-point tuning gain was not statistically significant. Confidence analysis identified 1,272 incorrect predictions with confidence of at least 0.60. Next, we would examine model disagreement, class-wise errors and probability calibration.
 
 **(CR · Ashok):** We reproduced Kim's CR results within about one SD: CNN-rand 79.1 % (paper 79.8 %), NBSVM 80.2 % (81.8 %), CNN-non-static 83.2 % (84.3 %). Our improvement, pretraining on movie reviews and then fine-tuning on CR, beats CNN-rand by +1.4 pp accuracy and +1.9 pp macro-F1, significant over the 10 folds. Class balancing did not help the CNN. Next steps: combine both ideas (start from word2vec, then pretrain on MR), and try freezing the convolution filters during fine-tuning.
 
 ## 8 · Use of AI tools (5 %)
 
-ChatGPT (OpenAI)
-Purpose: Used as an AI-assisted research, learning, and development tool throughout the Movie Review sentiment-classification project.
-- Research and understanding: Explored concepts related to sentiment analysis, TF-IDF, Logistic Regression, Naive Bayes, NBSVM, CNNs, Word2Vec, cross-validation, and model evaluation.
-- Experimental planning: Discussed different model configurations, embedding strategies, evaluation approaches, and potential improvements, including model ensembling and probability calibration.
-- Debugging: Used to investigate errors during model development, understand their causes, and identify possible solutions. For example, resolving the Pandas Series and SciPy sparse-matrix indexing incompatibility during NBSVM experiments.
-- Experiment automation: Used to design an efficient experimental workflow for testing multiple CNN configurations across cross-validation folds. This included organising parameter experiments, saving fold-level results, caching predictions, and supporting the resumption of interrupted experiments.
-- Documentation: Used to structure methodology descriptions, explain implementation decisions, formulate experimental hypotheses, and improve technical documentation.
+**(MR · Mrudul): ChatGPT (OpenAI)**
+- Used to understand NBSVM, CNN architectures, Word2Vec, cross-validation and probability calibration.
+- Assisted with debugging the Pandas/SciPy indexing error and developing the experiment runners, fold-level result saving and resumption logic.
+- Assisted with experimental planning and report writing.
 
-Output verification: Suggestions and explanations were checked against the actual implementation, execution results, dataset structure, and evaluation metrics. Debugging solutions were tested before adoption. Experimental results were independently examined through saved CSV files, metrics, and plots. Research-related claims and architecture details were compared with the referenced paper rather than accepted solely on the basis of AI-generated responses.
-
+**Verification:** Code suggestions were tested through execution, and reported results were checked against experiment outputs. Architecture details were compared with Kim (2014).
 
 ## 9 · Reproducibility (part of 25 %)
-
 
 #### 1. Requirements
 
@@ -210,13 +204,13 @@ Download-link: https://www.kaggle.com/datasets/leadbest/googlenewsvectorsnegativ
 Clone the repository using Git:
 
 ```bash
-git clone <https://github.com/MrudulTarade/Convolutional-Neural-Networks-for-Sentence-Classification>
+git clone https://github.com/MrudulTarade/Convolutional-Neural-Networks-for-Sentence-Classification.git
 ```
 
 Navigate into the project directory:
 
 ```bash
-cd <Convolutional Neural Networks for Sentence Classification>
+cd Convolutional-Neural-Networks-for-Sentence-Classification
 ```
 
 #### 3. Repository Structure
@@ -251,27 +245,18 @@ The repository is organized as follows:
 - **notebooks/** – Contains the Jupyter notebooks with the respective experiments:
   - `movie_review.ipynb` – Movie review sentiment classification.
   - `customer_review.ipynb` – Customer review sentiment classification.
-  - `cnn_nbsvm_hyperparameter_runner.py` - Find the best hyperparamter script.
-  - `cnn_nbsvm_seed_experiment_runner.py` - Find the best seed script.
-  - `cnn_nbsvm_predictions_runner.py` - Find the confidence level.
+  - `cnn_nbsvm_hyperparameter_runner.py` – Screen CNN hyperparameters.
+  - `cnn_nbsvm_seed_experiment_runner.py` – Compare configurations across seeds.
+  - `cnn_nbsvm_predictions_runner.py` – Generate predictions for confidence analysis.
 - **results/** – Contains the evaluation results and model performance comparisons.
 - **figures/** – Contains plots and visualizations generated during the experiments.
 
 #### 4. Running the Experiments
 
-The experiments are implemented in Jupyter notebooks.
+Open the notebook for the selected dataset and execute its cells in order. For MR, run the three experiment scripts separately as needed.
 
-1. Navigate to the `notebooks/` directory.
-2. Open the notebook corresponding to the dataset you want to experiment with.
-3. Execute the notebook cells sequentially, starting from the imports and data preparation sections.
+**MR CNN implementation:** use Google Colab with a GPU runtime and make the Google News Word2Vec binary available to the notebook.
 
-The notebooks cover the data preparation, model training, evaluation, and comparison processes.
-
-**CNN implementation:** The CNN experiments are designed to run using Google Colab with GPU acceleration. Upload the relevant notebook and dataset to Colab, select a GPU runtime under **Runtime → Change runtime type**, and execute the notebook cells sequentially.
-
-Import the ` GoogleNews-vectors-Negative300.bin ` in collab for the CNN.
-
- 
 **(CR · Ashok)**
 - **Install:** `python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt` (pinned versions).
 - **Quick check (about 1 min, no training):** `python scripts/cr_tables.py` prints the results tables from `results/`.
@@ -285,24 +270,14 @@ Import the ` GoogleNews-vectors-Negative300.bin ` in collab for the CNN.
 | 13–15: ablation, paired tests, error analysis | `cr_ablation_cv.csv`, `cr_ablation_summary.csv`, `cr_paired_tests.csv`, `cr_oof_seed0.csv`, `cr_error_analysis.txt`, `figures/cr_confusion_best_cnn.png` |
 | 16–17: word2vec CNNs | `cr_word2vec_cv.csv`, `cr_word2vec_summary.csv`, `cr_word2vec_paired.csv` |
 
-**MR Mrudul**
-Seeds and hardware: The documented CNN configuration uses SEED = 42, StratifiedKFold(n_splits=10, shuffle=True, random_state=42), and an internal stratified development split with random_state=42. CNN settings: vocabulary limit 30,000, sequence length 100, embedding dimension 300, 100 filters, filter widths [3, 4, 5], dropout 0.5, batch size 50, 25 epochs, and Adadelta. The experiment runner saves completed folds and skips them on restart. CNN training was intended for Google Colab GPU; a T4 was recommended. The Google News Word2Vec file is approximately 3.4 GB. Exact hardware used for completed runs and all random seeds for the reported metrics are not confirmed.
+**(MR · Mrudul)**
+- **Environment:** TensorFlow/Keras, scikit-learn, Gensim and Google Colab GPU. Exact library versions and GPU used for every run were not recorded in this report.
+- **Data:** concatenate `train.parquet`, `validation.parquet` and `test.parquet` for stratified 10-fold CV. The original test split is therefore no longer an independent test set.
+- **Embeddings:** load the 300-dimensional Google News Word2Vec binary.
+- **Seeds:** 42 for hyperparameter screening; 21, 42 and 100 for the base and selected ensemble configurations.
+- **Execution:** run `movie_review.ipynb` for baselines, followed by the hyperparameter, seed and prediction runners. Set dataset and embedding paths before running. The runners save completed folds and support resuming interrupted experiments.
 
-1. Colab setup and execution
-- Environment: Google Colab with a GPU runtime, preferably T4 for CNN training.
-- Dataset: Load the three Parquet files (train.parquet, validation.parquet, test.parquet). For the combined 10-fold experiments, concatenate them into one dataset of approximately 10,662 reviews, with 5,331 positive and 5,331 negative examples.
-- Word embeddings: Download Google News Word2Vec 300-dimensional vectors through the KaggleHub dataset approach. The binary file is approximately 3.4 GB and requires sufficient RAM.
-- Reproducibility: Set Python, NumPy and TensorFlow seeds to 42; enable TensorFlow deterministic operations where supported. Use stratified folds so both sentiment classes are represented consistently.
-- Execution: Run the baseline first, then the individual CNN configurations, and finally the CNN–NBSVM experiments. The automated runner saves results after each completed fold and skips completed folds when restarted.
-2. Evaluation protocol
-The CNN–NBSVM runner follows this procedure for each outer fold:
-1. Create stratified 10-fold cross-validation.
-2. Divide the outer training fold into 85% model-fitting data and 15% calibration data.
-3. Train CNN-NonStatic and NBSVM on the same model-fitting data.
-4. Calibrate both models using the calibration subset.
-5. Run one script at a time to load the results in the results folder.
-6. Categorize the classification based on Confidence level, using the last cell code of movie_review.ipynb.
-Important: This combined 10-fold experiment uses all three original Parquet splits together. Therefore, the original fixed test split is not an independent test set for this experiment. The outer cross-validation folds provide the evaluation instead.
+For each ensemble fold, split the outer training data into 85% fitting and 15% calibration data, train both models, calibrate their probabilities, average them equally and select the decision threshold using calibration macro-F1. Evaluate on the held-out fold. Use the final notebook cell to group saved predictions by confidence.
 
 ## References
  
